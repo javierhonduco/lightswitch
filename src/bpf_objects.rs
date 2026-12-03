@@ -20,6 +20,7 @@ use crate::{
     profiler::ProfilerConfig,
     util::{get_online_cpus, roundup_page, summarize_address_range},
 };
+use libbpf_rs::libbpf_sys;
 use libbpf_rs::{
     Link,
     skel::{OpenSkel, SkelBuilder},
