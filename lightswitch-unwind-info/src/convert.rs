@@ -19,6 +19,44 @@ use crate::{
     types::*,
 };
 
+/// Consumes a leading `DW_OP_bregN (fp): offset`, returning the offset.
+fn take_frame_pointer_breg<R: gimli::Reader>(
+    ops: &mut gimli::OperationIter<R>,
+    frame_pointer: &Register,
+) -> Option<i64> {
+    match ops.next() {
+        Ok(Some(RegisterOffset {
+            register, offset, ..
+        })) if register == *frame_pointer => Some(offset),
+        _ => None,
+    }
+}
+
+/// Matches `DW_OP_bregN (fp): offset`, returning the offset.
+fn frame_pointer_offset<R: gimli::Reader>(
+    expression: gimli::Expression<R>,
+    frame_pointer: &Register,
+    encoding: gimli::Encoding,
+) -> Option<i64> {
+    let mut ops = expression.operations(encoding);
+    let offset = take_frame_pointer_breg(&mut ops, frame_pointer)?;
+    matches!(ops.next(), Ok(None)).then_some(offset)
+}
+
+/// Matches `DW_OP_bregN (fp): offset; DW_OP_deref`, returning the offset.
+fn frame_pointer_deref_offset<R: gimli::Reader>(
+    expression: gimli::Expression<R>,
+    frame_pointer: &Register,
+    encoding: gimli::Encoding,
+) -> Option<i64> {
+    let mut ops = expression.operations(encoding);
+    let offset = take_frame_pointer_breg(&mut ops, frame_pointer)?;
+    match (ops.next(), ops.next()) {
+        (Ok(Some(Deref { .. })), Ok(None)) => Some(offset),
+        _ => None,
+    }
+}
+
 /// Converts a `gimli::UnwindTableRow` into our `CompactUnwindRow` which is then
 /// used as a random access-friendly unwind table suitable for mmap'd and
 /// eBPF-based unwinders.
@@ -66,8 +104,21 @@ where
                     compact_row.cfa_type = CfaType::Plt1;
                 } else if expression_data == *PLT2 {
                     compact_row.cfa_type = CfaType::Plt2;
+                } else if let Some(offset) =
+                    frame_pointer_deref_offset(expression, frame_pointer, fde.cie().encoding())
+                {
+                    match i16::try_from(offset) {
+                        Ok(off) => {
+                            compact_row.cfa_type = CfaType::FramePointerDeref;
+                            compact_row.cfa_offset = off as u16;
+                        }
+                        Err(_) => {
+                            compact_row.cfa_type = CfaType::OffsetDidNotFit;
+                        }
+                    }
                 } else {
                     let mut ops = expression.operations(fde.cie().encoding());
+
                     match (ops.next(), ops.next(), ops.next(), ops.next(), ops.next()) {
                         (
                             Ok(Some(RegisterOffset {
@@ -126,12 +177,42 @@ where
         Some(gimli::RegisterRule::Register(_reg)) => {
             compact_row.rbp_type = RbpType::Register;
         }
-        Some(gimli::RegisterRule::Expression(_)) => {
+        Some(gimli::RegisterRule::Expression(exp)) => {
             compact_row.rbp_type = RbpType::Expression;
+
+            // `DW_OP_bregN (fp): offset` alone: the caller's frame pointer is
+            // saved at an address relative to the current frame pointer.
+            let fp_offset = exp.get(eh_frame).ok().and_then(|expression| {
+                frame_pointer_offset(expression, frame_pointer, fde.cie().encoding())
+            });
+            if let Some(offset) = fp_offset {
+                match i16::try_from(offset) {
+                    Ok(off) => {
+                        compact_row.rbp_type = RbpType::FramePointerDeref;
+                        compact_row.rbp_offset = off;
+                    }
+                    Err(_) => {
+                        compact_row.rbp_type = RbpType::OffsetDidNotFit;
+                    }
+                }
+            }
         }
         _ => {
             debug!("unsupported frame pointer {:?}", fp);
         }
+    }
+
+    // A frame pointer saved relative to itself only holds while the frame
+    // pointer still points into this frame. GCC's realigned-stack (DRAP)
+    // epilogues pop it, then set the CFA back to the stack pointer, but leave
+    // the `DW_OP_breg6 (rbp): 0` rule in place. By the time the CFA is
+    // stack-pointer based, the frame pointer is the caller's again, so reading
+    // through it would load the caller's caller's frame pointer instead.
+    if compact_row.rbp_type == RbpType::FramePointerDeref
+        && compact_row.cfa_type == CfaType::StackPointerOffset
+    {
+        compact_row.rbp_type = RbpType::Unchanged;
+        compact_row.rbp_offset = 0;
     }
 
     match row.register(fde.cie().return_address_register()) {
@@ -719,6 +800,121 @@ mod tests {
                 ..Default::default()
             },
         );
+    }
+
+    #[test]
+    fn converts_x86_stack_realignment_rules_to_compact_rows() {
+        fn breg(register: Register, offset: i64, deref: bool) -> WriteExpression {
+            let mut expression = WriteExpression::new();
+            expression.op_breg(register, offset);
+            if deref {
+                expression.op_deref();
+            }
+            expression
+        }
+
+        // GCC's dynamic realignment (DRAP) prologue, as emitted for e.g.
+        // google benchmark's RunInThread:
+        //   DW_CFA_expression: r6 (rbp) (DW_OP_breg6 (rbp): 0)
+        //   DW_CFA_def_cfa_expression (DW_OP_breg6 (rbp): -32; DW_OP_deref)
+        assert_eq!(
+            convert_x86(vec![
+                (
+                    0,
+                    CallFrameInstruction::Expression(X86_64::RBP, breg(X86_64::RBP, 0, false))
+                ),
+                (
+                    0,
+                    CallFrameInstruction::CfaExpression(breg(X86_64::RBP, -32, true))
+                ),
+            ]),
+            CompactUnwindRow {
+                pc: TEST_PC,
+                cfa_type: CfaType::FramePointerDeref,
+                rbp_type: RbpType::FramePointerDeref,
+                cfa_offset: -32i16 as u16,
+                rbp_offset: 0,
+            },
+        );
+
+        // At the `ret` of a DRAP epilogue, after `pop %rbp` and
+        //   lea -0x8(%r10),%rsp
+        //   DW_CFA_def_cfa: r7 (rsp) ofs 8
+        // the stale rbp-relative rule must not be followed: rbp already holds
+        // the caller's frame pointer.
+        assert_eq!(
+            convert_x86(vec![
+                (
+                    0,
+                    CallFrameInstruction::Expression(X86_64::RBP, breg(X86_64::RBP, 0, false))
+                ),
+                (
+                    0,
+                    CallFrameInstruction::CfaExpression(breg(X86_64::RBP, -32, true))
+                ),
+                (0, CallFrameInstruction::Cfa(X86_64::RSP, 8)),
+            ]),
+            CompactUnwindRow {
+                pc: TEST_PC,
+                cfa_type: CfaType::StackPointerOffset,
+                rbp_type: RbpType::Unchanged,
+                cfa_offset: 8,
+                rbp_offset: 0,
+            },
+        );
+
+        // Offsets that do not fit.
+        assert_eq!(
+            convert_x86(vec![
+                (
+                    0,
+                    CallFrameInstruction::Expression(X86_64::RBP, breg(X86_64::RBP, 40_000, false))
+                ),
+                (
+                    0,
+                    CallFrameInstruction::CfaExpression(breg(X86_64::RBP, -40_000, true))
+                ),
+            ]),
+            CompactUnwindRow {
+                pc: TEST_PC,
+                cfa_type: CfaType::OffsetDidNotFit,
+                rbp_type: RbpType::OffsetDidNotFit,
+                ..Default::default()
+            },
+        );
+
+        // Other registers, or extra operations, remain unsupported.
+        let mut trailing = breg(X86_64::RBP, -32, true);
+        trailing.op_plus_uconst(8);
+        for expression in [
+            breg(X86_64::RBX, -32, true),
+            breg(X86_64::RBP, -32, false),
+            trailing,
+        ] {
+            assert_eq!(
+                convert_x86(vec![(0, CallFrameInstruction::CfaExpression(expression))]),
+                CompactUnwindRow {
+                    pc: TEST_PC,
+                    cfa_type: CfaType::UnsupportedExpression,
+                    ..Default::default()
+                },
+            );
+        }
+        for expression in [breg(X86_64::RBX, 0, false), breg(X86_64::RBP, 0, true)] {
+            assert_eq!(
+                convert_x86(vec![(
+                    0,
+                    CallFrameInstruction::Expression(X86_64::RBP, expression)
+                )]),
+                CompactUnwindRow {
+                    pc: TEST_PC,
+                    cfa_type: CfaType::StackPointerOffset,
+                    rbp_type: RbpType::Expression,
+                    cfa_offset: 8,
+                    ..Default::default()
+                },
+            );
+        }
     }
 
     #[test]

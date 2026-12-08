@@ -58,6 +58,7 @@ typedef struct {
 #define CFA_TYPE_END_OF_FDE_MARKER     7
 #define CFA_TYPE_UNSUP_REGISTER_OFFSET 8  // not used in the unwinder yet.
 #define CFA_TYPE_OFFSET_DID_NOT_FIT    9
+#define CFA_TYPE_RBP_DEREF             10
 
 // Values for the unwind table's frame pointer type.
 #define RBP_TYPE_UNCHANGED                      0
@@ -69,6 +70,7 @@ typedef struct {
 #define RBP_TYPE_ARM64_RETURN_ADDRESS_LR        6
 #define RBP_TYPE_ARM64_RETURN_ADDRESS_FRAME     7
 #define RBP_TYPE_ARM64_RETURN_ADDRESS_ELSEWHERE 8
+#define RBP_TYPE_RBP_DEREF                      9
 
 // Binary search error codes.
 #define BINARY_SEARCH_DEFAULT              0xFABADAFABADAULL
