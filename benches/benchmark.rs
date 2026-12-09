@@ -2,7 +2,7 @@
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use itertools::Itertools;
-use libbpf_rs::{MapCore, MapFlags, MapHandle, MapType};
+use libbpf_rs::{MapCore, MapFlags, MapHandle, MapType, libbpf_sys};
 use lightswitch::bpf::profiler_bindings::stack_unwind_row_t;
 use lightswitch::ksym::KsymIter;
 use lightswitch::util::roundup_page;
