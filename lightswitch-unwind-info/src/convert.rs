@@ -43,7 +43,7 @@ fn frame_pointer_offset<R: gimli::Reader>(
     matches!(ops.next(), Ok(None)).then_some(offset)
 }
 
-/// Matches `DW_OP_bregN (fp): offset; DW_OP_deref`, returning the offset.
+/// Matches `DW_OP_bregN (fp): offset; DW_OP_deref (8)`, returning the offset.
 fn frame_pointer_deref_offset<R: gimli::Reader>(
     expression: gimli::Expression<R>,
     frame_pointer: &Register,
@@ -52,7 +52,10 @@ fn frame_pointer_deref_offset<R: gimli::Reader>(
     let mut ops = expression.operations(encoding);
     let offset = take_frame_pointer_breg(&mut ops, frame_pointer)?;
     match (ops.next(), ops.next()) {
-        (Ok(Some(Deref { .. })), Ok(None)) => Some(offset),
+        (
+            Ok(Some(Deref { size: 8, space: false, .. })),
+            Ok(None),
+        ) => Some(offset),
         _ => None,
     }
 }
@@ -886,10 +889,16 @@ mod tests {
         // Other registers, or extra operations, remain unsupported.
         let mut trailing = breg(X86_64::RBP, -32, true);
         trailing.op_plus_uconst(8);
+        let mut deref_size = breg(X86_64::RBP, -32, false);
+        deref_size.op_deref_size(4);
+        let mut xderef = breg(X86_64::RBP, -32, false);
+        xderef.op(gimli::constants::DW_OP_xderef);
         for expression in [
             breg(X86_64::RBX, -32, true),
             breg(X86_64::RBP, -32, false),
             trailing,
+            deref_size,
+            xderef,
         ] {
             assert_eq!(
                 convert_x86(vec![(0, CallFrameInstruction::CfaExpression(expression))]),
