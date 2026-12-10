@@ -53,7 +53,11 @@ fn frame_pointer_deref_offset<R: gimli::Reader>(
     let offset = take_frame_pointer_breg(&mut ops, frame_pointer)?;
     match (ops.next(), ops.next()) {
         (
-            Ok(Some(Deref { size: 8, space: false, .. })),
+            Ok(Some(Deref {
+                size: 8,
+                space: false,
+                ..
+            })),
             Ok(None),
         ) => Some(offset),
         _ => None,
