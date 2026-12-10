@@ -17,6 +17,7 @@ pub enum CfaType {
     EndFdeMarker = 7,
     UnsupportedRegisterOffset = 8,
     OffsetDidNotFit = 9,
+    FramePointerDeref = 10, // CFA = *(fp + cfa_offset)
 }
 
 impl TryInto<CfaType> for u8 {
@@ -34,6 +35,7 @@ impl TryInto<CfaType> for u8 {
             7 => Ok(CfaType::EndFdeMarker),
             8 => Ok(CfaType::UnsupportedRegisterOffset),
             9 => Ok(CfaType::OffsetDidNotFit),
+            10 => Ok(CfaType::FramePointerDeref),
             _ => Err(()),
         }
     }
@@ -52,6 +54,7 @@ pub enum RbpType {
     Arm64ReturnAddressLr = 6,
     Arm64ReturnAddressFrame = 7,
     Arm64ReturnAddressElsewhere = 8,
+    FramePointerDeref = 9, // RBP = *(fp + rbp_offset)
 }
 
 impl TryInto<RbpType> for u8 {
@@ -68,6 +71,7 @@ impl TryInto<RbpType> for u8 {
             6 => Ok(RbpType::Arm64ReturnAddressLr),
             7 => Ok(RbpType::Arm64ReturnAddressFrame),
             8 => Ok(RbpType::Arm64ReturnAddressElsewhere),
+            9 => Ok(RbpType::FramePointerDeref),
             _ => Err(()),
         }
     }
