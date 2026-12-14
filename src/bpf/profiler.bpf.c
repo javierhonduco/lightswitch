@@ -478,6 +478,17 @@ int dwarf_unwind(struct bpf_perf_event_data* ctx) {
                 break;
             }
             previous_rsp += addition;
+        } else if (found_cfa_type == CFA_TYPE_RBP_DEREF) {
+            s16 offset = found_cfa_offset;
+            LOG("dwarf exp: *($rbp + %d)", offset);
+            int ret =
+                bpf_probe_read_user(&previous_rsp, 8, (void*)(unwind_state->bp + offset));
+            if (ret < 0) {
+                LOG("[error] reading previous rsp failed with %d", ret);
+                bump_unwind_error_previous_rsp_read();
+                unwind_state->sample.result = ret == -EFAULT ? SAMPLE_MEM_READ_FAULT_ERROR : SAMPLE_MEM_READ_GENERIC_ERROR;
+                break;
+            }
         } else if (found_cfa_type == CFA_TYPE_CFA_TYPE_UNSUP_EXP) {
             bump_unwind_error_unsupported_expression();
             return 1;
@@ -506,6 +517,10 @@ int dwarf_unwind(struct bpf_perf_event_data* ctx) {
         // Set rbp register.
         u64 previous_rbp = 0;
         u64 previous_rbp_addr = previous_rsp + found_rbp_offset;
+        if (found_rbp_type == RBP_TYPE_RBP_DEREF) {
+            // Saved relative to the current frame pointer, not the CFA.
+            previous_rbp_addr = unwind_state->bp + found_rbp_offset;
+        }
 
         if (found_rbp_type == RBP_TYPE_UNCHANGED) {
             previous_rbp = unwind_state->bp;
