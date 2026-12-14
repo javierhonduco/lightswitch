@@ -53,7 +53,7 @@ pub(crate) fn value_is_power_of_two(s: &str) -> Result<usize, String> {
 /// as well as the prime that succeeds it
 fn primes_before_after(non_prime: usize) -> Result<(usize, usize), String> {
     // Validate it's a prime
-    if is_prime(non_prime.try_into().unwrap()) {
+    if is_prime(non_prime.try_into().expect("check primeness")) {
         return Err(format!("{non_prime} is prime"));
     }
     // What is the count (not value) of the prime just before our non_prime?

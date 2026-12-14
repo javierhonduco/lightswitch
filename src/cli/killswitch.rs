@@ -20,7 +20,7 @@ impl KillSwitch {
     }
 
     pub fn enabled(&self) -> bool {
-        !self.ignore_killswitch && Path::new(&self.killswitch_path).try_exists().unwrap()
+        !self.ignore_killswitch && Path::new(&self.killswitch_path).exists()
     }
 }
 
