@@ -16,7 +16,7 @@ jobs:
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-    - uses: DeterminateSystems/flakehub-cache-action@599f4b231216aed692532bc717021b9b0aafb35d # v2
+    - uses: DeterminateSystems/flakehub-cache-action@8b985f8a10a3b496a5d0373e30c8d3eeecb7f412 # v2
 
     - name: Show nix version
       run: nix --version
