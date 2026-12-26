@@ -12,10 +12,10 @@ members = [
 ]
 
 [workspace.dependencies]
-memmap2 = "0.9.11"
+memmap2 = "0.9.12"
 anyhow = "1.0.102"
-object = "0.41.0"
-libbpf-rs = { version = "0.27.0" }
+object = "0.41.1"
+libbpf-rs = { version = "0.28.0" }
 tracing = "0.1.44"
 thiserror = "2.0.18"
 perf-event-open-sys = "7.1.0"
@@ -24,10 +24,10 @@ nix = { version = "0.31.2", features = ["user", "process"] }
 # workspace dev dependencies below
 tempfile = "3.27.0"
 # workspace build dependencies below
-libbpf-cargo = { version = "0.27.0" }
+libbpf-cargo = { version = "0.28.0" }
 glob = "0.3.3"
 ring = "0.17.14"
-lru = "0.19.0"
+lru = "0.19.2"
 lightswitch-object = { path = "lightswitch-object", version = "0.4.0" }
 plain = "0.2.3"
 
