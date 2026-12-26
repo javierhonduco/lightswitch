@@ -1451,9 +1451,12 @@ impl Profiler {
         let mut object_file = object_files_clone.write();
         let info = match object_file.entry(executable_id) {
             Entry::Vacant(_) => {
-                let object = object.unwrap_or(self.get_object_file(opened_exe_path)?);
                 // Release the write lock as it's locked in `insert_object_file`
                 drop(object_file);
+                let object = match object {
+                    Some(object) => object,
+                    None => self.get_object_file(opened_exe_path)?,
+                };
                 self.insert_object_file(&object, exe_path, is_vdso)
             }
             Entry::Occupied(mut entry) => {
