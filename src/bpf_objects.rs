@@ -156,7 +156,7 @@ impl Bpf {
 
     fn create_unwind_info_maps(open_skel: &mut OpenProfilerSkel) -> MapHandle {
         let opts = libbpf_sys::bpf_map_create_opts {
-            sz: size_of::<libbpf_sys::bpf_map_create_opts>() as libbpf_sys::size_t,
+            sz: size_of::<libbpf_sys::bpf_map_create_opts>(),
             map_flags: libbpf_sys::BPF_F_MMAPABLE | libbpf_sys::BPF_F_INNER_MAP,
             ..Default::default()
         };
@@ -577,7 +577,7 @@ impl Bpf {
         unwind_info_len: usize,
     ) -> Result<MapHandle, libbpf_rs::Error> {
         let opts = libbpf_sys::bpf_map_create_opts {
-            sz: size_of::<libbpf_sys::bpf_map_create_opts>() as libbpf_sys::size_t,
+            sz: size_of::<libbpf_sys::bpf_map_create_opts>(),
             map_flags: libbpf_sys::BPF_F_MMAPABLE | libbpf_sys::BPF_F_INNER_MAP,
             ..Default::default()
         };

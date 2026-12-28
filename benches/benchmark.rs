@@ -59,12 +59,12 @@ pub fn update_unwind_info(chunk_size: usize, inner: &MapHandle, unwind_info: &[C
 
 pub fn benchmark_bpf_array(c: &mut Criterion) {
     let opts = libbpf_sys::bpf_map_create_opts {
-        sz: size_of::<libbpf_sys::bpf_map_create_opts>() as libbpf_sys::size_t,
+        sz: size_of::<libbpf_sys::bpf_map_create_opts>(),
         ..Default::default()
     };
 
     let opts_mmapable = libbpf_sys::bpf_map_create_opts {
-        sz: size_of::<libbpf_sys::bpf_map_create_opts>() as libbpf_sys::size_t,
+        sz: size_of::<libbpf_sys::bpf_map_create_opts>(),
         map_flags: libbpf_sys::BPF_F_MMAPABLE,
         ..Default::default()
     };

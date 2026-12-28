@@ -173,7 +173,7 @@ fn tracepoints_detected() -> bool {
 /// Attempts to create a mmapable BPF array.
 fn has_mmapable_bpf_array() -> bool {
     let opts = libbpf_sys::bpf_map_create_opts {
-        sz: size_of::<libbpf_sys::bpf_map_create_opts>() as libbpf_sys::size_t,
+        sz: size_of::<libbpf_sys::bpf_map_create_opts>(),
         map_flags: libbpf_sys::BPF_F_MMAPABLE,
         ..Default::default()
     };
@@ -193,7 +193,7 @@ fn has_mmapable_bpf_array() -> bool {
 fn has_variable_inner_map() -> bool {
     let mut inner_maps = Vec::new();
     let inner_opts = libbpf_sys::bpf_map_create_opts {
-        sz: size_of::<libbpf_sys::bpf_map_create_opts>() as libbpf_sys::size_t,
+        sz: size_of::<libbpf_sys::bpf_map_create_opts>(),
         // We use inner mmapable arrays, so using the same flags here.
         map_flags: libbpf_sys::BPF_F_INNER_MAP | libbpf_sys::BPF_F_MMAPABLE,
         ..Default::default()
@@ -218,7 +218,7 @@ fn has_variable_inner_map() -> bool {
     }
 
     let outer_opts = libbpf_sys::bpf_map_create_opts {
-        sz: size_of::<libbpf_sys::bpf_map_create_opts>() as libbpf_sys::size_t,
+        sz: size_of::<libbpf_sys::bpf_map_create_opts>(),
         // The outer map requires an inner map to initialise its metadata.
         inner_map_fd: inner_maps
             .first()
